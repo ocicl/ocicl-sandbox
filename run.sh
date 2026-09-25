@@ -24,9 +24,47 @@ retry_command0() {
 git config --global http.version HTTP/1.1
 git config --global http.postBuffer 157286400
 
-DEB_URL=$(curl -s https://api.github.com/repos/ocicl/ocicl/releases/latest \
-  | grep -o '"browser_download_url": *"[^"]*_amd64\.deb"' \
-  | grep -o 'https://[^"]*')
+# The asset name carries the version, so the download URL has to come from the
+# API.  Unauthenticated calls are rate limited at 60/hour per IP and runners
+# share addresses, so this is a normal thing to lose a race to -- and losing it
+# used to end the run right here with "DEB_URL=" and no other explanation:
+# grep matched nothing, set -e saw the pipeline fail, and the script was gone
+# before it could say why.  Use the token when the caller passed one, retry
+# when we are refused, and if it still cannot be read, say which step failed.
+github_api() {
+    if [ -n "${GITHUB_TOKEN:-}" ]; then
+        curl -sS -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+             -H "Accept: application/vnd.github+json" "$1"
+    else
+        curl -sS -H "Accept: application/vnd.github+json" "$1"
+    fi
+}
+
+latest_ocicl_deb_url() {
+    github_api https://api.github.com/repos/ocicl/ocicl/releases/latest \
+      | grep -o '"browser_download_url": *"[^"]*_amd64\.deb"' \
+      | grep -o 'https://[^"]*'
+}
+
+DEB_URL=""
+for attempt in 1 2 3 4 5; do
+    DEB_URL=$(latest_ocicl_deb_url || true)
+    if [ -n "$DEB_URL" ]; then
+        break
+    fi
+    echo "Could not read the latest ocicl release (attempt ${attempt} of 5);" \
+         "retrying in $((attempt * 5))s" >&2
+    sleep $((attempt * 5))
+done
+
+if [ -z "$DEB_URL" ]; then
+    echo "Giving up: found no _amd64.deb in the latest ocicl release." >&2
+    echo "Either the release has no such asset, or the GitHub API refused us" >&2
+    echo "-- an unauthenticated runner gets 60 calls an hour, and GITHUB_TOKEN" >&2
+    echo "is ${GITHUB_TOKEN:+set}${GITHUB_TOKEN:-unset} here." >&2
+    exit 1
+fi
+
 retry_command0 curl -LO "$DEB_URL"
 dpkg -i ocicl_*_amd64.deb
 ocicl setup > ~/.sbclrc
