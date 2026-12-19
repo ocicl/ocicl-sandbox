@@ -35,7 +35,7 @@ RUN apt-get update \
                           libportmidi-dev libfftw3-dev liblilv-dev \
                           libenchant-2-dev libassimp-dev librdkafka-dev \
                           cmake libabsl-dev libz3-dev \
-                          libacl1-dev libcap-dev
+                          libacl1-dev libcap-dev r-base-core
 
 RUN wget https://github.com/tree-sitter/tree-sitter/archive/refs/tags/v${TREESITTER_VERSION}.tar.gz \
     && tar -xzf v${TREESITTER_VERSION}.tar.gz \
