@@ -21,6 +21,20 @@ retry_command0() {
     done
 }
 
+# A package repo may carry prep.sh to adjust the upstream source before it
+# is packaged -- applying a patch, for instance.  It runs inside the source
+# tree.  If it fails, the build fails: publishing the unadjusted source
+# would ship a package its repo says it is not.
+run_prep() {
+    if [ -f /github/workspace/prep.sh ]; then
+        if [ -x /github/workspace/prep.sh ]; then
+            /github/workspace/prep.sh
+        else
+            sh /github/workspace/prep.sh
+        fi
+    fi
+}
+
 git config --global http.version HTTP/1.1
 git config --global http.postBuffer 157286400
 
@@ -99,7 +113,7 @@ if [ $? -eq 0 ]; then
              echo ${NAME} > _00_OCICL_NAME
              git reset --hard ${COMMIT} ;
              rm -rf .git* ;
-             /github/workspace/prep.sh || true ;
+             run_prep ;
              cd .. ;
              tar cvfz ${NAME}-${VERSION}.tar.gz ${SRCDIR} ;
              ;;
@@ -118,7 +132,7 @@ if [ $? -eq 0 ]; then
              retry_command0 git lfs fetch ;
              retry_command0 git lfs checkout ;
              rm -rf .git* ;
-             /github/workspace/prep.sh || true ;
+             run_prep ;
              cd .. ;
              tar cvfz ${NAME}-${VERSION}.tar.gz ${SRCDIR} ;
              ;;
@@ -132,7 +146,7 @@ if [ $? -eq 0 ]; then
               cd ${SRCDIR}
               echo ${VERSION} > _00_OCICL_VERSION
               echo ${NAME} > _00_OCICL_NAME
-              /github/workspace/prep.sh || true ;
+              run_prep ;
               cd .. ;
               tar cvfz ${NAME}-${VERSION}.tar.gz ${SRCDIR} ;
               ;;
